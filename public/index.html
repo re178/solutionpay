@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>M-Pesa Payment</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    color: #0f172a;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 32px 28px;
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+  }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .sub { color: #64748b; font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+  input {
+    width: 100%;
+    padding: 14px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 16px;
+    margin-bottom: 16px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  input:focus { border-color: #10b981; }
+  button {
+    width: 100%;
+    padding: 16px;
+    background: #10b981;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s;
+  }
+  button:hover:not(:disabled) { background: #059669; }
+  button:disabled { background: #94a3b8; cursor: not-allowed; }
+  .status {
+    margin-top: 20px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    display: none;
+  }
+  .status.show { display: block; }
+  .status.info    { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+  .status.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+  .status.error   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .foot { margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>M-Pesa Payment</h1>
+    <p class="sub">Enter your phone number and amount. You will receive a prompt on your phone to complete the payment.</p>
+
+    <form id="form" novalidate>
+      <label for="phone">Phone Number</label>
+      <input id="phone" type="tel" placeholder="07XXXXXXXX" autocomplete="tel" required />
+
+      <label for="amount">Amount (KES)</label>
+      <input id="amount" type="number" min="1" step="1" placeholder="100" required />
+
+      <button id="btn" type="submit">Send Payment Prompt</button>
+    </form>
+
+    <div id="status" class="status"></div>
+    <div class="foot">Secured by M-Pesa</div>
+  </div>
+
+<script>
+  const form = document.getElementById('form');
+  const btn  = document.getElementById('btn');
+  const statusEl = document.getElementById('status');
+  const phoneEl = document.getElementById('phone');
+  const amountEl = document.getElementById('amount');
+
+  function setStatus(type, html) {
+    statusEl.className = 'status show ' + type;
+    statusEl.innerHTML = html;
+  }
+  function clearStatus() {
+    statusEl.className = 'status';
+    statusEl.innerHTML = '';
+  }
+  function reset() {
+    btn.disabled = false;
+    btn.textContent = 'Send Payment Prompt';
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearStatus();
+
+    const phone = phoneEl.value.trim();
+    const amount = amountEl.value.trim();
+
+    if (!phone) return setStatus('error', '❌ Please enter your phone number.');
+    if (!amount || Number(amount) < 1) return setStatus('error', '❌ Please enter a valid amount.');
+
+    btn.disabled = true;
+    btn.textContent = 'Sending prompt...';
+
+    try {
+      const res = await fetch('/api/pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, amount }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setStatus('error', '❌ ' + (data.error || 'Payment request failed'));
+        return reset();
+      }
+
+      setStatus('info',
+        '<span class="spinner"></span>' +
+        (data.customerMessage || 'Check your phone and enter your M-Pesa PIN.')
+      );
+      btn.textContent = 'Waiting for confirmation...';
+      poll(data.checkoutRequestId);
+    } catch (err) {
+      setStatus('error', '❌ ' + (err.message || 'Network error'));
+      reset();
+    }
+  });
+
+  async function poll(id) {
+    const start = Date.now();
+    const timeoutMs = 120000;
+
+    async function tick() {
+      try {
+        const res = await fetch('/api/status/' + encodeURIComponent(id));
+        const data = await res.json();
+
+        if (data.status === 'success') {
+          setStatus('success',
+            '✅ <strong>Payment successful!</strong><br>' +
+            'Receipt: ' + (data.receipt || 'N/A') +
+            (data.amount ? '<br>Amount: KES ' + data.amount : '')
+          );
+          return reset();
+        }
+        if (data.status === 'failed') {
+          setStatus('error', '❌ ' + (data.message || 'Payment failed.'));
+          return reset();
+        }
+        if (data.status === 'timeout') {
+          setStatus('error', '⏱️ ' + (data.message || 'Payment timed out.'));
+          return reset();
+        }
+      } catch (_) { /* retry */ }
+
+      if (Date.now() - start > timeoutMs) {
+        setStatus('error',
+          '⏱️ No confirmation received. If you were charged, please contact support.');
+        return reset();
+      }
+      setTimeout(tick, 3000);
+    }
+
+    setTimeout(tick, 3000);
+  }
+</script>
+</body>
+</html>
