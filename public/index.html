@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>M-Pesa Payment</title>
+<title>Special Methods of Teaching Physics — Submission</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -19,51 +19,93 @@
   .card {
     background: #fff;
     border-radius: 16px;
-    padding: 32px 28px;
-    max-width: 420px;
+    padding: 28px 24px;
+    max-width: 440px;
     width: 100%;
     box-shadow: 0 20px 60px rgba(0,0,0,0.35);
   }
-  h1 { font-size: 22px; margin-bottom: 6px; }
-  .sub { color: #64748b; font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
-  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
+  .badge {
+    display: inline-block;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  h1 { font-size: 20px; margin-bottom: 6px; line-height: 1.3; }
+  .sub { color: #64748b; font-size: 13.5px; margin-bottom: 22px; line-height: 1.5; }
+
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: #334155;
+  }
   input {
     width: 100%;
-    padding: 14px;
+    padding: 12px 14px;
     border: 1.5px solid #e2e8f0;
     border-radius: 10px;
-    font-size: 16px;
-    margin-bottom: 16px;
+    font-size: 15px;
+    margin-bottom: 14px;
     outline: none;
     transition: border-color .2s;
+    font-family: inherit;
   }
   input:focus { border-color: #10b981; }
+  input[readonly] {
+    background: #f8fafc;
+    color: #475569;
+    cursor: not-allowed;
+  }
+
+  .fee-box {
+    background: #f0fdf4;
+    border: 1.5px solid #bbf7d0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .fee-label { font-size: 13px; color: #166534; font-weight: 600; }
+  .fee-amount { font-size: 20px; font-weight: 800; color: #065f46; }
+
   button {
     width: 100%;
-    padding: 16px;
+    padding: 15px;
     background: #10b981;
     color: #fff;
     border: none;
     border-radius: 10px;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: 15.5px;
+    font-weight: 700;
     cursor: pointer;
     transition: background .2s;
+    font-family: inherit;
   }
   button:hover:not(:disabled) { background: #059669; }
   button:disabled { background: #94a3b8; cursor: not-allowed; }
+
   .status {
-    margin-top: 20px;
+    margin-top: 18px;
     padding: 14px 16px;
     border-radius: 10px;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     display: none;
   }
   .status.show { display: block; }
   .status.info    { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
   .status.success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
   .status.error   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
   .spinner {
     display: inline-block;
     width: 14px; height: 14px;
@@ -75,23 +117,57 @@
     vertical-align: middle;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .foot { margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center; }
+
+  .foot { margin-top: 16px; font-size: 11.5px; color: #94a3b8; text-align: center; }
   small.code { opacity: .6; }
+
+  .success-block { text-align: center; padding: 12px 0; }
+  .success-icon {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: #10b981;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    margin: 0 auto 14px;
+  }
+  .success-block h2 { font-size: 18px; color: #065f46; margin-bottom: 8px; }
+  .success-block p { font-size: 14px; color: #166534; line-height: 1.6; }
+  .receipt-line {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 10px;
+    word-break: break-all;
+  }
 </style>
 </head>
 <body>
   <div class="card">
-    <h1>M-Pesa Payment</h1>
-    <p class="sub">Enter your phone number and amount. You will receive a prompt on your phone to complete the payment.</p>
+    <div class="badge">Submission Form</div>
+    <h1>Special Methods of Teaching Physics</h1>
+    <p class="sub">Fill in your details and pay KES 10 printing fee via M-Pesa to complete your submission.</p>
 
     <form id="form" novalidate>
-      <label for="phone">Phone Number</label>
+      <label for="name">Full Name</label>
+      <input id="name" type="text" placeholder="e.g. John Doe" autocomplete="name" required />
+
+      <label for="regno">Registration Number</label>
+      <input id="regno" type="text" placeholder="e.g. BEDA/1234/2024" autocomplete="off" required />
+
+      <label for="course">Course Unit</label>
+      <input id="course" type="text" value="Special Methods of Teaching Physics" readonly />
+
+      <label for="phone">M-Pesa Phone Number</label>
       <input id="phone" type="tel" placeholder="07XXXXXXXX" autocomplete="tel" required />
 
-      <label for="amount">Amount (KES)</label>
-      <input id="amount" type="number" min="1" step="1" placeholder="100" required />
+      <div class="fee-box">
+        <span class="fee-label">Printing Fee</span>
+        <span class="fee-amount">KES 10</span>
+      </div>
 
-      <button id="btn" type="submit">Send Payment Prompt</button>
+      <button id="btn" type="submit">Pay KES 10 &amp; Submit</button>
     </form>
 
     <div id="status" class="status"></div>
@@ -102,8 +178,11 @@
   const form     = document.getElementById('form');
   const btn      = document.getElementById('btn');
   const statusEl = document.getElementById('status');
+  const nameEl   = document.getElementById('name');
+  const regnoEl  = document.getElementById('regno');
   const phoneEl  = document.getElementById('phone');
-  const amountEl = document.getElementById('amount');
+
+  const AMOUNT = 10; // fixed printing fee
 
   const FRIENDLY = {
     '0':    'Payment successful',
@@ -116,6 +195,8 @@
     '1037': 'You did not respond to the M-Pesa prompt in time',
     '1039': 'Request timed out before M-Pesa could respond',
     '2001': 'Wrong M-Pesa PIN entered',
+    '2002': 'Payment configuration error. Please contact support.',
+    '2029': 'This payment method is not configured correctly. Please contact support.',
     '4999': 'Still processing — please wait',
   };
 
@@ -129,27 +210,29 @@
   }
   function reset() {
     btn.disabled = false;
-    btn.textContent = 'Send Payment Prompt';
+    btn.textContent = 'Pay KES 10 & Submit';
   }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearStatus();
 
-    const phone  = phoneEl.value.trim();
-    const amount = amountEl.value.trim();
+    const name  = nameEl.value.trim();
+    const regno = regnoEl.value.trim();
+    const phone = phoneEl.value.trim();
 
-    if (!phone) return setStatus('error', '❌ Please enter your phone number.');
-    if (!amount || Number(amount) < 1) return setStatus('error', '❌ Please enter a valid amount.');
+    if (!name)        return setStatus('error', '❌ Please enter your full name.');
+    if (!regno)       return setStatus('error', '❌ Please enter your registration number.');
+    if (!phone)       return setStatus('error', '❌ Please enter your M-Pesa phone number.');
 
     btn.disabled = true;
-    btn.textContent = 'Sending prompt...';
+    btn.textContent = 'Sending payment prompt...';
 
     try {
       const res = await fetch('/api/pay', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, amount }),
+        body: JSON.stringify({ phone, amount: AMOUNT }),
       });
       const data = await res.json();
 
@@ -160,19 +243,19 @@
 
       setStatus('info',
         '<span class="spinner"></span>' +
-        (data.customerMessage || 'Check your phone and enter your M-Pesa PIN.')
+        (data.customerMessage || 'Check your phone and enter your M-Pesa PIN to pay KES 10.')
       );
-      btn.textContent = 'Waiting for confirmation...';
-      poll(data.checkoutRequestId);
+      btn.textContent = 'Waiting for M-Pesa confirmation...';
+      poll(data.checkoutRequestId, { name, regno });
     } catch (err) {
       setStatus('error', '❌ ' + (err.message || 'Network error'));
       reset();
     }
   });
 
-  async function poll(id) {
+  async function poll(id, details) {
     const start = Date.now();
-    const timeoutMs = 150000; // 2.5 min — slightly longer than server-side 2 min timeout
+    const timeoutMs = 150000;
 
     async function tick() {
       try {
@@ -180,12 +263,8 @@
         const data = await res.json();
 
         if (data.status === 'success') {
-          setStatus('success',
-            '✅ <strong>Payment successful!</strong><br>' +
-            'Receipt: ' + (data.receipt || 'N/A') +
-            (data.amount ? '<br>Amount: KES ' + data.amount : '')
-          );
-          return reset();
+          showSuccess(details, data.receipt);
+          return;
         }
 
         if (data.status === 'failed') {
@@ -193,26 +272,69 @@
           const friendly = FRIENDLY[code] || data.message || 'Payment failed';
           setStatus('error',
             `❌ ${friendly}` +
-            (code ? ` <small class="code">(code ${code})</small>` : '')
+            (code ? ` <small class="code">(code ${code})</small>` : '') +
+            `<br><small style="opacity:.7">Your details were not submitted. Please try again.</small>`
           );
           return reset();
         }
 
         if (data.status === 'timeout') {
-          setStatus('error', '⏱️ ' + (data.message || 'Payment timed out.'));
+          setStatus('error',
+            '⏱️ ' + (data.message || 'Payment timed out.') +
+            '<br><small style="opacity:.7">Your details were not submitted. Please try again.</small>'
+          );
           return reset();
         }
-      } catch (_) { /* network blip — retry */ }
+      } catch (_) { /* retry */ }
 
       if (Date.now() - start > timeoutMs) {
         setStatus('error',
-          '⏱️ No confirmation received. If you were charged, please contact support.');
+          '⏱️ No confirmation received. If you were charged, please contact support.' +
+          '<br><small style="opacity:.7">Your details were not submitted.</small>');
         return reset();
       }
       setTimeout(tick, 3000);
     }
 
     setTimeout(tick, 3000);
+  }
+
+  function showSuccess(details, receipt) {
+    // Replace the form area with a success block
+    form.style.display = 'none';
+    statusEl.className = 'status';
+    statusEl.innerHTML = '';
+
+    const successHtml = `
+      <div class="success-block">
+        <div class="success-icon">✓</div>
+        <h2>Details Recorded Successfully</h2>
+        <p>
+          <strong>${escapeHtml(details.name)}</strong><br>
+          Reg No: ${escapeHtml(details.regno)}<br>
+          Printing fee of <strong>KES ${AMOUNT}</strong> received.
+        </p>
+        <div class="receipt-line">
+          ${receipt ? 'M-Pesa Receipt: <strong>' + escapeHtml(receipt) + '</strong>' : 'Payment confirmed.'}
+        </div>
+        <p style="margin-top:16px;font-size:12.5px;color:#64748b;">
+          Your details have been recorded for printing. You may close this page.
+        </p>
+      </div>
+    `;
+
+    statusEl.className = 'status show success';
+    statusEl.innerHTML = successHtml;
+    btn.disabled = true;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 </script>
 </body>
