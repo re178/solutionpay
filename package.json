@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Minimal M-Pesa STK Push site",
   "main": "server.js",
+  "license": "MIT",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
