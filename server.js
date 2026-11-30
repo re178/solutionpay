@@ -17,7 +17,8 @@ const {
   MPESA_ENV = 'sandbox',
   MPESA_CONSUMER_KEY,
   MPESA_CONSUMER_SECRET,
-  MPESA_SHORTCODE,
+  MPESA_SHORTCODE,       // Store / Head-Office number (PayBill: the PayBill; Till: the store number)
+  MPESA_PARTY_B,         // Till number — only required when the shortcode is a Buy Goods (Till)
   MPESA_PASSKEY,
   MPESA_CALLBACK_URL,
   MPESA_TRANSACTION_TYPE = 'CustomerPayBillOnline',
@@ -32,6 +33,15 @@ if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET || !MPESA_SHORTCODE || !MPESA_
   console.error('❌ Missing required M-Pesa environment variables. See .env.example');
   process.exit(1);
 }
+
+// If using a Till (Buy Goods), MPESA_PARTY_B is required and must differ from MPESA_SHORTCODE.
+if (MPESA_TRANSACTION_TYPE === 'CustomerBuyGoodsOnline' && !MPESA_PARTY_B) {
+  console.error('❌ MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline requires MPESA_PARTY_B (the till number).');
+  process.exit(1);
+}
+
+// The value used as PartyB in STK Push requests
+const PARTY_B = MPESA_PARTY_B || MPESA_SHORTCODE;
 
 // ---------- In-memory payment store ----------
 // checkoutRequestId -> { status, resultCode, message, receipt, ... }
@@ -149,18 +159,21 @@ app.post('/api/pay', async (req, res) => {
     const accountRef = ('PAY' + Date.now().toString().slice(-9)).slice(0, 12);
 
     const body = {
-      BusinessShortCode: MPESA_SHORTCODE,
+      BusinessShortCode: MPESA_SHORTCODE,   // Store / Head-Office number (for Till) or PayBill
       Password: password,
       Timestamp: ts,
       TransactionType: MPESA_TRANSACTION_TYPE,
       Amount: amt,
       PartyA: msisdn,
-      PartyB: MPESA_SHORTCODE,
+      PartyB: PARTY_B,                      // Till number (for Buy Goods) or PayBill (for PayBill)
       PhoneNumber: msisdn,
       CallBackURL: MPESA_CALLBACK_URL,
       AccountReference: accountRef,
       TransactionDesc: 'Payment',
     };
+
+    // Log the request body so the pairing of BusinessShortCode / PartyB is always visible
+    console.log(`[STK Push] request body: ${JSON.stringify(body)}`);
 
     const r = await fetch(`${BASE}/mpesa/stkpush/v1/processrequest`, {
       method: 'POST',
@@ -255,7 +268,6 @@ app.post('/api/callback', (req, res) => {
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 
   try {
-    // Full body log — this is what will tell us the real ResultCode
     console.log(`[CB] full body: ${JSON.stringify(req.body)}`);
 
     const cb = req.body?.Body?.stkCallback;
@@ -268,7 +280,6 @@ app.post('/api/callback', (req, res) => {
     }
 
     if (p.status !== 'pending') {
-      // Duplicate callback: enrich receipt if we learned success first via STK Query
       if (p.status === 'success' && !p.receipt && Number(cb.ResultCode) === 0) {
         const items = cb.CallbackMetadata?.Item || [];
         const get = name => items.find(i => i.Name === name)?.Value;
@@ -302,5 +313,8 @@ app.get('/health', (_req, res) => res.json({ ok: true, env: MPESA_ENV }));
 // ---------- Start ----------
 app.listen(PORT, () => {
   console.log(`✅ Server running on http://localhost:${PORT} (${MPESA_ENV})`);
-  console.log(`   Callback URL: ${MPESA_CALLBACK_URL}`);
+  console.log(`   Transaction type:  ${MPESA_TRANSACTION_TYPE}`);
+  console.log(`   Shortcode (store): ${MPESA_SHORTCODE}`);
+  console.log(`   PartyB   (till):   ${PARTY_B}${MPESA_PARTY_B ? '' : '  (falls back to shortcode)'}`);
+  console.log(`   Callback URL:      ${MPESA_CALLBACK_URL}`);
 });
