@@ -76,6 +76,7 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .foot { margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center; }
+  small.code { opacity: .6; }
 </style>
 </head>
 <body>
@@ -98,11 +99,25 @@
   </div>
 
 <script>
-  const form = document.getElementById('form');
-  const btn  = document.getElementById('btn');
+  const form     = document.getElementById('form');
+  const btn      = document.getElementById('btn');
   const statusEl = document.getElementById('status');
-  const phoneEl = document.getElementById('phone');
+  const phoneEl  = document.getElementById('phone');
   const amountEl = document.getElementById('amount');
+
+  const FRIENDLY = {
+    '0':    'Payment successful',
+    '1':    'Insufficient M-Pesa balance',
+    '17':   'M-Pesa could not process this payment',
+    '1001': 'Another M-Pesa transaction is in progress on this number',
+    '1019': 'Transaction expired',
+    '1025': 'Request could not be processed',
+    '1032': 'You cancelled the payment on your phone',
+    '1037': 'You did not respond to the M-Pesa prompt in time',
+    '1039': 'Request timed out before M-Pesa could respond',
+    '2001': 'Wrong M-Pesa PIN entered',
+    '4999': 'Still processing — please wait',
+  };
 
   function setStatus(type, html) {
     statusEl.className = 'status show ' + type;
@@ -121,7 +136,7 @@
     e.preventDefault();
     clearStatus();
 
-    const phone = phoneEl.value.trim();
+    const phone  = phoneEl.value.trim();
     const amount = amountEl.value.trim();
 
     if (!phone) return setStatus('error', '❌ Please enter your phone number.');
@@ -157,7 +172,7 @@
 
   async function poll(id) {
     const start = Date.now();
-    const timeoutMs = 120000;
+    const timeoutMs = 150000; // 2.5 min — slightly longer than server-side 2 min timeout
 
     async function tick() {
       try {
@@ -172,15 +187,22 @@
           );
           return reset();
         }
+
         if (data.status === 'failed') {
-          setStatus('error', '❌ ' + (data.message || 'Payment failed.'));
+          const code     = String(data.resultCode || '');
+          const friendly = FRIENDLY[code] || data.message || 'Payment failed';
+          setStatus('error',
+            `❌ ${friendly}` +
+            (code ? ` <small class="code">(code ${code})</small>` : '')
+          );
           return reset();
         }
+
         if (data.status === 'timeout') {
           setStatus('error', '⏱️ ' + (data.message || 'Payment timed out.'));
           return reset();
         }
-      } catch (_) { /* retry */ }
+      } catch (_) { /* network blip — retry */ }
 
       if (Date.now() - start > timeoutMs) {
         setStatus('error',
