@@ -4,6 +4,11 @@ const rateLimit = require('express-rate-limit');
 const path = require('path');
 
 const app = express();
+
+// ✅ FIX 1: Render is a single-layer proxy — must trust X-Forwarded-For
+// so express-rate-limit sees the real client IP, not the proxy IP.
+app.set('trust proxy', 1);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -52,15 +57,25 @@ function normalizePhone(input) {
   return p;
 }
 
+// ✅ FIX 2: Always log Daraja's raw response so Render Logs shows the real reason.
 async function getAccessToken() {
   const creds = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString('base64');
-  const res = await fetch(`${BASE}/oauth/v1/generate?grant_type=client_credentials`, {
-    headers: { Authorization: `Basic ${creds}` },
-  });
+  const url = `${BASE}/oauth/v1/generate?grant_type=client_credentials`;
+  const res = await fetch(url, { headers: { Authorization: `Basic ${creds}` } });
   const text = await res.text();
+
+  console.log(`[Daraja OAuth] status=${res.status} url=${url}`);
+  console.log(`[Daraja OAuth] response=${text}`);
+
   if (!res.ok) throw new Error(`Daraja OAuth failed (${res.status}): ${text}`);
-  const data = JSON.parse(text);
-  if (!data.access_token) throw new Error('Daraja OAuth returned no token');
+
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Daraja OAuth returned non-JSON response: ${text}`);
+  }
+  if (!data.access_token) throw new Error(`Daraja OAuth returned no token: ${text}`);
   return data.access_token;
 }
 
@@ -114,7 +129,11 @@ app.post('/api/pay', async (req, res) => {
       body: JSON.stringify(body),
     });
 
-    const data = await r.json();
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = { raw: text }; }
+
+    console.log(`[STK Push] status=${r.status} response=${text}`);
 
     if (!r.ok || String(data.ResponseCode) !== '0') {
       return res.status(400).json({
