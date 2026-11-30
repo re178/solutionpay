@@ -5,11 +5,10 @@ const path = require('path');
 
 const app = express();
 
-// ✅ FIX 1: Render is a single-layer proxy — must trust X-Forwarded-For
-// so express-rate-limit sees the real client IP, not the proxy IP.
+// Render is a single-layer proxy — trust X-Forwarded-For for real client IPs
 app.set('trust proxy', 1);
 
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -36,8 +35,15 @@ if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET || !MPESA_SHORTCODE || !MPESA_
 
 // ---------- In-memory payment store ----------
 // checkoutRequestId -> { status, resultCode, message, receipt, ... }
-// Note: resets on restart. Fine for a stateless simple site.
 const payments = new Map();
+
+// ---------- Request logger: proves whether Safaricom reaches us ----------
+app.use((req, _res, next) => {
+  if (req.path.startsWith('/api/')) {
+    console.log(`[REQ] ${req.method} ${req.path} ip=${req.ip}`);
+  }
+  next();
+});
 
 // ---------- Helpers ----------
 function timestamp() {
@@ -57,26 +63,59 @@ function normalizePhone(input) {
   return p;
 }
 
-// ✅ FIX 2: Always log Daraja's raw response so Render Logs shows the real reason.
 async function getAccessToken() {
   const creds = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString('base64');
   const url = `${BASE}/oauth/v1/generate?grant_type=client_credentials`;
   const res = await fetch(url, { headers: { Authorization: `Basic ${creds}` } });
   const text = await res.text();
 
-  console.log(`[Daraja OAuth] status=${res.status} url=${url}`);
-  console.log(`[Daraja OAuth] response=${text}`);
-
+  console.log(`[Daraja OAuth] status=${res.status} response=${text}`);
   if (!res.ok) throw new Error(`Daraja OAuth failed (${res.status}): ${text}`);
 
   let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error(`Daraja OAuth returned non-JSON response: ${text}`);
-  }
+  try { data = JSON.parse(text); }
+  catch { throw new Error(`Daraja OAuth returned non-JSON: ${text}`); }
   if (!data.access_token) throw new Error(`Daraja OAuth returned no token: ${text}`);
   return data.access_token;
+}
+
+// ---------- STK Push Query: fallback when the callback is lost ----------
+async function queryStkStatus(checkoutRequestId) {
+  const ts = timestamp();
+  const password = Buffer.from(`${MPESA_SHORTCODE}${MPESA_PASSKEY}${ts}`).toString('base64');
+  const token = await getAccessToken();
+
+  const body = {
+    BusinessShortCode: MPESA_SHORTCODE,
+    Password: password,
+    Timestamp: ts,
+    CheckoutRequestID: checkoutRequestId,
+  };
+
+  const r = await fetch(`${BASE}/mpesa/stkpushquery/v1/query`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  const text = await r.text();
+  console.log(`[STK Query] status=${r.status} response=${text}`);
+
+  let data;
+  try { data = JSON.parse(text); } catch { data = { raw: text }; }
+
+  const code = String(data.ResultCode ?? data.errorCode ?? '');
+  if (code === '4999' || code === '500.001.1001') {
+    return { status: 'pending', resultCode: code, message: 'Still processing' };
+  }
+  if (code === '0') {
+    return { status: 'success', resultCode: code, message: 'Payment successful (confirmed via STK Query)', receipt: null };
+  }
+  return {
+    status: 'failed',
+    resultCode: code || String(r.status),
+    message: data.ResultDesc || data.errorMessage || data.ResponseDescription || 'Payment failed',
+  };
 }
 
 // ---------- Rate limit ----------
@@ -106,6 +145,9 @@ app.post('/api/pay', async (req, res) => {
     const password = Buffer.from(`${MPESA_SHORTCODE}${MPESA_PASSKEY}${ts}`).toString('base64');
     const token = await getAccessToken();
 
+    // AccountReference kept to 12 chars — some production paybills reject longer
+    const accountRef = ('PAY' + Date.now().toString().slice(-9)).slice(0, 12);
+
     const body = {
       BusinessShortCode: MPESA_SHORTCODE,
       Password: password,
@@ -116,16 +158,13 @@ app.post('/api/pay', async (req, res) => {
       PartyB: MPESA_SHORTCODE,
       PhoneNumber: msisdn,
       CallBackURL: MPESA_CALLBACK_URL,
-      AccountReference: 'PAY' + Date.now(),
+      AccountReference: accountRef,
       TransactionDesc: 'Payment',
     };
 
     const r = await fetch(`${BASE}/mpesa/stkpush/v1/processrequest`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
 
@@ -133,7 +172,7 @@ app.post('/api/pay', async (req, res) => {
     let data;
     try { data = JSON.parse(text); } catch { data = { raw: text }; }
 
-    console.log(`[STK Push] status=${r.status} response=${text}`);
+    console.log(`[STK Push] status=${r.status} callback=${MPESA_CALLBACK_URL} response=${text}`);
 
     if (!r.ok || String(data.ResponseCode) !== '0') {
       return res.status(400).json({
@@ -150,9 +189,10 @@ app.post('/api/pay', async (req, res) => {
       phone: msisdn,
       amount: amt,
       createdAt: Date.now(),
+      lastQueryAt: 0,
+      queryAttempts: 0,
     });
 
-    // Auto-timeout after 2 minutes if no callback arrives
     setTimeout(() => {
       const p = payments.get(id);
       if (p && p.status === 'pending') {
@@ -172,33 +212,70 @@ app.post('/api/pay', async (req, res) => {
   }
 });
 
-// ---------- Poll status ----------
-app.get('/api/status/:id', (req, res) => {
-  const p = payments.get(req.params.id);
+// ---------- Poll status (also drives the STK Query fallback) ----------
+app.get('/api/status/:id', async (req, res) => {
+  const id = req.params.id;
+  const p = payments.get(id);
   if (!p) return res.status(404).json({ status: 'unknown' });
+
+  if (p.status === 'pending' && Date.now() - p.createdAt > 8000) {
+    if (Date.now() - p.lastQueryAt > 10000 && p.queryAttempts < 8) {
+      p.lastQueryAt = Date.now();
+      p.queryAttempts += 1;
+      try {
+        const q = await queryStkStatus(id);
+        if (q.status === 'success') {
+          p.status = 'success';
+          p.message = q.message;
+          p.resultCode = q.resultCode;
+          if (q.receipt) p.receipt = q.receipt;
+        } else if (q.status === 'failed') {
+          p.status = 'failed';
+          p.message = q.message;
+          p.resultCode = q.resultCode;
+        }
+      } catch (e) {
+        console.error(`[STK Query] error for ${id}: ${e.message}`);
+      }
+    }
+  }
+
   res.json({
     status: p.status,
     resultCode: p.resultCode,
     message: p.message,
     receipt: p.receipt,
     amount: p.amountPaid ?? p.amount,
+    queryAttempts: p.queryAttempts,
   });
 });
 
 // ---------- Daraja callback ----------
-// Safaricom POSTs here after the user enters (or cancels) their PIN.
-// We respond 200 immediately, then process.
-// PRODUCTION NOTE: restrict by IP allowlist if possible.
 app.post('/api/callback', (req, res) => {
   res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 
   try {
+    // Full body log — this is what will tell us the real ResultCode
+    console.log(`[CB] full body: ${JSON.stringify(req.body)}`);
+
     const cb = req.body?.Body?.stkCallback;
     if (!cb) return;
 
     const p = payments.get(cb.CheckoutRequestID);
-    if (!p) return;                       // unknown → ignore
-    if (p.status !== 'pending') return;   // duplicate callback → ignore
+    if (!p) {
+      console.log(`[CB] unknown CheckoutRequestID ${cb.CheckoutRequestID} (server restarted or wrong order)`);
+      return;
+    }
+
+    if (p.status !== 'pending') {
+      // Duplicate callback: enrich receipt if we learned success first via STK Query
+      if (p.status === 'success' && !p.receipt && Number(cb.ResultCode) === 0) {
+        const items = cb.CallbackMetadata?.Item || [];
+        const get = name => items.find(i => i.Name === name)?.Value;
+        p.receipt = get('MpesaReceiptNumber') || p.receipt;
+      }
+      return;
+    }
 
     p.resultCode = cb.ResultCode;
 
